@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import sys
 import unittest
+from unittest import mock
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -240,6 +241,129 @@ class TestSiteFetch(unittest.TestCase):
         )
         self.assertTrue(ok["alive"])
         self.assertEqual(methods, ["HEAD", "GET"])
+
+    def test_read_body_and_snapshot_deadlines(self) -> None:
+        class _SlowResp:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def read1(self, n: int) -> bytes:
+                self.calls += 1
+                if self.calls <= 5:
+                    return b"a" * min(n, 16)
+                return b""
+
+        ticks = iter([0.0, 10.0, 20.0, 35.0])
+        with self.assertRaisesRegex(site_fetch.FetchRefusal, "deadline"):
+            site_fetch._read_response_body(
+                _SlowResp(),
+                host="example.com",
+                path="/slow",
+                max_bytes=1024,
+                deadline=30.0,
+                clock=lambda: next(ticks, 100.0),
+            )
+
+        # Snapshot deadline stops follow-up fetches once overall budget is exhausted.
+        snap_now = {"t": 0.0}
+
+        def snap_clock() -> float:
+            return snap_now["t"]
+
+        home_html = (
+            b"<html><body><h1>Home</h1>"
+            b'<a href="/privacy">Privacy</a><a href="/contact">Contact</a>'
+            b"</body></html>"
+        )
+
+        def advancing_requester(
+            scheme: str,
+            host: str,
+            port: int,
+            path: str,
+            vetted_ip: str,
+            **kwargs: object,
+        ) -> tuple[int, dict[str, str], bytes]:
+            snap_now["t"] += 20.0
+            return 200, {"content-type": "text/html"}, home_html
+
+        snap = site_fetch.fetch_site_snapshot(
+            "https://example.com/",
+            snapshot_timeout=10.0,
+            clock=snap_clock,
+            resolver=lambda h, p, type=0: _addrinfo("93.184.216.34", p),
+            requester=advancing_requester,
+        )
+        self.assertEqual(len(snap["pages"]), 1)
+        self.assertTrue(any("deadline" in w for w in snap["warnings"]))
+
+    def test_cited_url_get_fallback_skips_body_for_large_pages(self) -> None:
+        seen_calls: list[tuple[str, object]] = []
+
+        def fake_req(
+            scheme: str,
+            host: str,
+            port: int,
+            path: str,
+            vetted_ip: str,
+            method: str = "GET",
+            read_body: bool = True,
+            **kwargs: object,
+        ) -> tuple[int, dict[str, str], bytes]:
+            seen_calls.append((method, read_body))
+            if method == "HEAD":
+                return 405, {}, b""
+            return 200, {}, b""
+
+        res = site_fetch.check_cited_url(
+            "https://example.com/large-article",
+            resolver=lambda h, p, type=0: _addrinfo("93.184.216.34", p),
+            requester=fake_req,
+        )
+        self.assertTrue(res["alive"])
+        self.assertEqual(seen_calls, [("HEAD", False), ("GET", False)])
+
+        # Verify _single_pinned_request does not read or cap body when read_body=False.
+        class _LargeResp:
+            status = 200
+
+            def getheaders(self) -> list[tuple[str, str]]:
+                return [("Content-Type", "text/html")]
+
+            def read1(self, n: int) -> bytes:
+                raise AssertionError("read1 should not be called when read_body=False")
+
+            def read(self, n: int = -1) -> bytes:
+                raise AssertionError("read should not be called when read_body=False")
+
+        class _FakeConn:
+            sock = None
+
+            def __init__(self, *args: object, **kwargs: object) -> None:
+                pass
+
+            def request(self, *args: object, **kwargs: object) -> None:
+                pass
+
+            def getresponse(self) -> _LargeResp:
+                return _LargeResp()
+
+            def close(self) -> None:
+                pass
+
+        with mock.patch.object(site_fetch, "_PinnedHTTPSConnection", _FakeConn):
+            status, _headers, body = site_fetch._single_pinned_request(
+                "https",
+                "example.com",
+                443,
+                "/large-article",
+                "93.184.216.34",
+                method="GET",
+                max_bytes=64,
+                read_body=False,
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"")
 
 
 if __name__ == "__main__":

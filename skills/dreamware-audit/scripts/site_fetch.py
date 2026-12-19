@@ -22,6 +22,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import time
 from typing import Any, Callable
 from urllib.parse import urljoin, urlparse
 
@@ -31,6 +32,9 @@ MAX_PAGE_BYTES = 2 * 1024 * 1024
 MAX_AUX_BYTES = 1 * 1024 * 1024
 MAX_CITED_HEAD_BYTES = 64 * 1024
 DEFAULT_TIMEOUT_SECONDS = 10.0
+DEFAULT_REQUEST_DEADLINE_SECONDS = 30.0
+DEFAULT_SNAPSHOT_DEADLINE_SECONDS = 60.0
+READ_CHUNK_BYTES = 65536
 MAX_REDIRECTS = 5
 USER_AGENT = (
     "dreamware-audit-skill/1.0 (+https://github.com/DreamwareDevelopment/open-dreamware)"
@@ -207,6 +211,41 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
+def _read_response_body(
+    resp: Any,
+    *,
+    host: str,
+    path: str,
+    max_bytes: int,
+    deadline: float,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    sock: Any = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> bytes:
+    """Read an HTTP response body in chunks under a strict byte cap and wall-clock deadline."""
+    chunks: list[bytes] = []
+    total = 0
+    read_fn = getattr(resp, "read1", None) or resp.read
+    while total <= max_bytes:
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise FetchRefusal(
+                f"Response from {host}{path} exceeded the overall read deadline."
+            )
+        if sock is not None and hasattr(sock, "settimeout"):
+            sock.settimeout(min(timeout, remaining))
+        chunk = read_fn(min(READ_CHUNK_BYTES, max_bytes + 1 - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    if total > max_bytes:
+        raise FetchRefusal(
+            f"Response from {host}{path} exceeded the {max_bytes}-byte cap."
+        )
+    return b"".join(chunks)
+
+
 def _single_pinned_request(
     scheme: str,
     host: str,
@@ -217,13 +256,27 @@ def _single_pinned_request(
     method: str = "GET",
     max_bytes: int = MAX_PAGE_BYTES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    read_body: bool = True,
+    deadline: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> tuple[int, dict[str, str], bytes]:
     """Perform one pinned HTTP/HTTPS request without following redirects."""
+    effective_deadline = (
+        deadline
+        if deadline is not None
+        else clock() + max(timeout * 3.0, DEFAULT_REQUEST_DEADLINE_SECONDS)
+    )
+    remaining = effective_deadline - clock()
+    if remaining <= 0:
+        raise FetchRefusal(
+            f"Request to {host}{path} exceeded the overall read deadline."
+        )
+    conn_timeout = min(timeout, remaining)
     conn: http.client.HTTPConnection
     if scheme == "https":
-        conn = _PinnedHTTPSConnection(host, port, vetted_ip, timeout=timeout)
+        conn = _PinnedHTTPSConnection(host, port, vetted_ip, timeout=conn_timeout)
     else:
-        conn = _PinnedHTTPConnection(host, port, vetted_ip, timeout=timeout)
+        conn = _PinnedHTTPConnection(host, port, vetted_ip, timeout=conn_timeout)
     try:
         headers = {
             "Host": host if port in (80, 443) else f"{host}:{port}",
@@ -235,14 +288,19 @@ def _single_pinned_request(
         conn.request(method, path, headers=headers)
         resp = conn.getresponse()
         resp_headers = {k.lower(): v for k, v in resp.getheaders()}
-        if method == "HEAD":
+        if method == "HEAD" or not read_body:
             body = b""
         else:
-            body = resp.read(max_bytes + 1)
-            if len(body) > max_bytes:
-                raise FetchRefusal(
-                    f"Response from {host}{path} exceeded the {max_bytes}-byte cap."
-                )
+            body = _read_response_body(
+                resp,
+                host=host,
+                path=path,
+                max_bytes=max_bytes,
+                deadline=effective_deadline,
+                timeout=timeout,
+                sock=conn.sock,
+                clock=clock,
+            )
         return resp.status, resp_headers, body
     finally:
         conn.close()
@@ -257,6 +315,9 @@ def fetch_url_guarded(
     max_bytes: int = MAX_PAGE_BYTES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     max_redirects: int = MAX_REDIRECTS,
+    read_body: bool = True,
+    deadline: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
     resolver: Callable[..., list[Any]] | None = None,
     requester: Callable[..., tuple[int, dict[str, str], bytes]] | None = None,
 ) -> dict[str, Any]:
@@ -264,8 +325,17 @@ def fetch_url_guarded(
     current_url = url
     base_origin = origin_host
     do_request = requester or _single_pinned_request
+    effective_deadline = (
+        deadline
+        if deadline is not None
+        else clock() + max(timeout * 3.0, DEFAULT_REQUEST_DEADLINE_SECONDS)
+    )
 
     for hop in range(max_redirects + 1):
+        if clock() >= effective_deadline:
+            raise FetchRefusal(
+                f"Fetch of {current_url} exceeded the overall read deadline."
+            )
         scheme, host, port, path = validate_url_syntax(current_url)
         if base_origin is None:
             base_origin = host
@@ -284,6 +354,9 @@ def fetch_url_guarded(
             method=method,
             max_bytes=max_bytes,
             timeout=timeout,
+            read_body=read_body,
+            deadline=effective_deadline,
+            clock=clock,
         )
 
         if status in REDIRECT_STATUSES:
@@ -405,16 +478,25 @@ def fetch_site_snapshot(
     max_pages: int = MAX_PAGES,
     max_page_bytes: int = MAX_PAGE_BYTES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    snapshot_timeout: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
     resolver: Callable[..., list[Any]] | None = None,
     requester: Callable[..., tuple[int, dict[str, str], bytes]] | None = None,
 ) -> dict[str, Any]:
     """Perform a guarded shallow fetch (<=6 pages + robots/sitemap/llms)."""
     capped_pages = max(1, min(int(max_pages), MAX_PAGES))
+    snapshot_deadline = clock() + (
+        snapshot_timeout
+        if snapshot_timeout is not None
+        else max(timeout * 6.0, DEFAULT_SNAPSHOT_DEADLINE_SECONDS)
+    )
     home_resp = fetch_url_guarded(
         start_url,
         require_same_site=True,
         max_bytes=max_page_bytes,
         timeout=timeout,
+        deadline=snapshot_deadline,
+        clock=clock,
         resolver=resolver,
         requester=requester,
     )
@@ -439,6 +521,10 @@ def fetch_site_snapshot(
         }
     ]
 
+    fetch_notes: list[str] = [
+        "Live shallow fetch inspected raw HTTP HTML without executing JavaScript."
+    ]
+
     # Fetch auxiliary root discovery files best-effort under the same SSRF guard.
     aux_texts: dict[str, str | None] = {
         "robots_txt": None,
@@ -451,6 +537,11 @@ def fetch_site_snapshot(
         ("llms_txt", "/llms.txt"),
     )
     for key, rel_path in aux_map:
+        if clock() >= snapshot_deadline:
+            fetch_notes.append(
+                "Stopped auxiliary discovery fetches after reaching the overall snapshot deadline."
+            )
+            break
         try:
             resp = fetch_url_guarded(
                 site_root + rel_path,
@@ -458,6 +549,8 @@ def fetch_site_snapshot(
                 require_same_site=True,
                 max_bytes=MAX_AUX_BYTES,
                 timeout=timeout,
+                deadline=snapshot_deadline,
+                clock=clock,
                 resolver=resolver,
                 requester=requester,
             )
@@ -470,11 +563,13 @@ def fetch_site_snapshot(
     role_targets = select_role_urls(
         origin_url, home_html, max_additional=capped_pages - 1
     )
-    fetch_notes: list[str] = [
-        "Live shallow fetch inspected raw HTTP HTML without executing JavaScript."
-    ]
     for role_name, role_url in role_targets:
         if len(pages) >= capped_pages:
+            break
+        if clock() >= snapshot_deadline:
+            fetch_notes.append(
+                "Stopped role page fetches after reaching the overall snapshot deadline."
+            )
             break
         try:
             resp = fetch_url_guarded(
@@ -483,6 +578,8 @@ def fetch_site_snapshot(
                 require_same_site=True,
                 max_bytes=max_page_bytes,
                 timeout=timeout,
+                deadline=snapshot_deadline,
+                clock=clock,
                 resolver=resolver,
                 requester=requester,
             )
@@ -523,6 +620,7 @@ def check_cited_url(
     url: str,
     *,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
     resolver: Callable[..., list[Any]] | None = None,
     requester: Callable[..., tuple[int, dict[str, str], bytes]] | None = None,
 ) -> dict[str, Any]:
@@ -534,6 +632,8 @@ def check_cited_url(
             method="HEAD",
             max_bytes=MAX_CITED_HEAD_BYTES,
             timeout=timeout,
+            read_body=False,
+            clock=clock,
             resolver=resolver,
             requester=requester,
         )
@@ -544,6 +644,8 @@ def check_cited_url(
                 method="GET",
                 max_bytes=MAX_CITED_HEAD_BYTES,
                 timeout=timeout,
+                read_body=False,
+                clock=clock,
                 resolver=resolver,
                 requester=requester,
             )

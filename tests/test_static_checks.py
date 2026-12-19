@@ -212,6 +212,107 @@ class TestStaticChecks(unittest.TestCase):
         self.assertIn("healthcare_unsubstantiated_claim", ids)
         self.assertIn("healthcare_missing_privacy_notice", ids)
 
+    def test_malformed_resource_url_does_not_abort_audit(self) -> None:
+        try:
+            norm = static_checks._normalize_resource_url("//[")
+        except ValueError as exc:
+            self.fail(f"_normalize_resource_url raised ValueError on malformed src: {exc}")
+        self.assertEqual(norm, "")
+
+        pack = static_checks.load_pack("static_tags")
+        html = (
+            '<html><head><script src="//["></script>'
+            '<script src="https://connect.facebook.net/en_US/fbevents.js"></script>'
+            "</head><body><p>Hello</p></body></html>"
+        )
+        tag_info = static_checks.detect_static_tags_and_cmps(html, pack)
+        self.assertEqual([v["key"] for v in tag_info["vendors"]], ["meta"])
+
+    def test_script_style_stripper_handles_unclosed_and_closed_blocks(self) -> None:
+        general_pack = static_checks.load_pack("general")
+        named_entity = "&md" + "ash;"
+        dec_entity = "&#82" + "12;"
+        html = (
+            f"<html><head><script>var x = '{named_entity}';</script>"
+            f"<style>/* {dec_entity} */</style></head>"
+            f"<body><p>Visible {named_entity} dash</p></body></html>"
+        )
+        copy_info = static_checks.detect_browser_copy_issues(html, "Visible dash", general_pack)
+        self.assertEqual(copy_info["em_dash_entity_count"], 1)
+
+        # Many unclosed <script> openers must complete linearly without hanging.
+        unclosed_html = "<script>" * 2000 + f"<p>Visible {named_entity} text</p>"
+        copy_unclosed = static_checks.detect_browser_copy_issues(
+            unclosed_html, "Visible text", general_pack
+        )
+        self.assertEqual(copy_unclosed["em_dash_entity_count"], 1)
+
+    def test_disclosure_terms_require_word_boundaries(self) -> None:
+        # Substrings: "updated" contains "date", "rapid" contains "paid", "candidate" contains "date".
+        adviser_body = (
+            "Barron's Top financial adviser recognition. "
+            "Page updated today with rapid onboarding and candidate review."
+        )
+        res_adv = static_checks.run_static_compliance_suite(
+            [_page("index.html", "<html><body><a href='/privacy'>Privacy</a></body></html>", adviser_body)],
+            profile="adviser",
+        )
+        self.assertIn("adviser_rating_disclosure_gap", {f["id"] for f in res_adv["findings"]})
+
+        # Actual whole-word disclosure satisfies the rating disclosure check.
+        adviser_disclosed = (
+            "Barron's Top financial adviser recognition. "
+            "Award criteria and methodology are described below."
+        )
+        res_adv_ok = static_checks.run_static_compliance_suite(
+            [_page("index.html", "<html><body><a href='/privacy'>Privacy</a></body></html>", adviser_disclosed)],
+            profile="adviser",
+        )
+        self.assertNotIn("adviser_rating_disclosure_gap", {f["id"] for f in res_adv_ok["findings"]})
+
+        # Testimonial disclosure: "rapid" must not match "paid".
+        testimonial_body = "Client Reviews: Rapid onboarding and responsive support."
+        res_gen = static_checks.run_static_compliance_suite(
+            [_page("index.html", "<html><body><a href='/privacy'>Privacy</a></body></html>", testimonial_body)],
+            profile="general",
+        )
+        self.assertIn("undisclosed_testimonial_preview", {f["id"] for f in res_gen["findings"]})
+
+    def test_g4_privacy_vendor_coverage_rejects_substrings_and_shared_parents(self) -> None:
+        home_html = (
+            "<html><head>"
+            '<script src="https://connect.facebook.net/en_US/fbevents.js"></script>'
+            '<script src="https://static.ads-twitter.com/uwt.js"></script>'
+            '<script src="https://www.googleadservices.com/pagead/conversion.js"></script>'
+            '<script src="https://www.clarity.ms/tag/abc123"></script>'
+            "</head><body><a href='/privacy.html'>Privacy Policy</a></body></html>"
+        )
+        # Contains substrings "meta" (metadata), "x" (example), "clarity" (for clarity),
+        # and parent names "Google" and "Microsoft", without disclosing the actual trackers.
+        privacy_text = (
+            "Privacy Policy. We process metadata for example clarity using Google Fonts "
+            "and Microsoft Office documents."
+        )
+        res = static_checks.run_static_compliance_suite(
+            [
+                _page("index.html", home_html, "Privacy Policy"),
+                _page("privacy.html", f"<html><body><p>{privacy_text}</p></body></html>", privacy_text, title="Privacy Policy"),
+            ],
+            profile="general",
+        )
+        unmentioned = set(res["unmentioned_static_vendors"])
+        self.assertTrue({"Meta", "X Corp", "Google Ads", "Microsoft Clarity"}.issubset(unmentioned))
+        self.assertIn("privacy_policy_missing_static_vendor", {f["id"] for f in res["findings"]})
+
+        # Shared parent aliases in a custom pack must not count as vendor disclosure.
+        self.assertFalse(
+            static_checks._vendor_disclosed_in_privacy(
+                {"names": ["Google Ads", "Google"]},
+                "we use google fonts on this site",
+                shared_aliases={"google"},
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

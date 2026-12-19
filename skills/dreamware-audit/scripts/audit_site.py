@@ -123,9 +123,10 @@ JS_SHELL_IDS = frozenset({"root", "app", "__next", "__nuxt", "svelte"})
 WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'/-]*")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 NUMBER_TOKEN_RE = re.compile(
-    r"(?:\$\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*(?:%|(?:percent|x|bps|basis points|million|billion|clients|years|days|hours)\b))",
+    r"(?:\$\s?\d[\d,]{0,18}(?:\.\d{1,12})?|\b\d[\d,]{0,18}(?:\.\d{1,12})?\s*(?:%|(?:percent|x|bps|basis points|million|billion|clients|years|days|hours)\b))",
     re.IGNORECASE,
 )
+XML_UNSAFE_DECL_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 DATE_TOKEN_RE = re.compile(
     r"\b(?:20[1-3]\d|19\d\d|Q[1-4]\s*20[1-3]\d|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20[1-3]\d|20[1-3]\d-\d{2}-\d{2})\b",
     re.IGNORECASE,
@@ -173,7 +174,8 @@ def _is_within_root(path: Path, root: Path) -> bool:
 
 def _read_bounded_text(path: Path, max_bytes: int) -> str:
     limit_error = f"Audit input exceeds the {max_bytes}-byte size limit."
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    open_flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, open_flags)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
@@ -189,10 +191,17 @@ def _read_bounded_text(path: Path, max_bytes: int) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def _normalize_iso_8601(value: str) -> str:
+    if value.endswith(("Z", "z")):
+        return value[:-1] + "+00:00"
+    return value
+
+
 def _is_iso_8601(value: str) -> bool:
+    normalized = _normalize_iso_8601(value)
     for parse in (date.fromisoformat, datetime.fromisoformat):
         try:
-            parse(value)
+            parse(normalized)
         except ValueError:
             continue
         return True
@@ -249,7 +258,11 @@ class _PageHTMLParser(HTMLParser):
         self.sections: list[dict[str, Any]] = []
 
         self._in_head = False
+        self._head_closed = False
+        self._in_body = False
+        self._svg_depth = 0
         self._in_title = False
+        self._title_done = False
         self._in_heading: str | None = None
         self._heading_buf: list[str] = []
         self._ignore_depth = 0
@@ -272,6 +285,9 @@ class _PageHTMLParser(HTMLParser):
             self._in_head = True
         elif tag == "body":
             self._in_head = False
+            self._in_body = True
+        elif tag == "svg":
+            self._svg_depth += 1
 
         element_id = attr_map.get("id", "").strip().lower()
         if element_id in JS_SHELL_IDS:
@@ -293,7 +309,13 @@ class _PageHTMLParser(HTMLParser):
             return
 
         if tag == "title":
-            self._in_title = True
+            if (
+                not self._in_body
+                and not self._head_closed
+                and self._svg_depth == 0
+                and not self._title_done
+            ):
+                self._in_title = True
         elif tag == "meta":
             name = attr_map.get("name", "").strip().lower()
             content = _normalize_space(attr_map.get("content", ""))
@@ -353,7 +375,9 @@ class _PageHTMLParser(HTMLParser):
             return
 
         if tag == "title":
-            self._in_title = False
+            if self._in_title:
+                self._in_title = False
+                self._title_done = True
         elif tag in ("h1", "h2", "h3") and self._in_heading == tag:
             heading_text = _normalize_space("".join(self._heading_buf))
             if heading_text:
@@ -389,6 +413,9 @@ class _PageHTMLParser(HTMLParser):
             self._collapsed_details_depth -= 1
         elif tag == "head":
             self._in_head = False
+            self._head_closed = True
+        elif tag == "svg" and self._svg_depth > 0:
+            self._svg_depth -= 1
 
         if tag in BLOCK_TAGS:
             self._append_visible_sep()
@@ -504,9 +531,17 @@ def parse_robots_txt(content: str) -> dict[str, Any]:
 
 def parse_sitemap_xml(content: str) -> dict[str, Any]:
     """Parse sitemap.xml safely with stdlib ElementTree."""
+    if XML_UNSAFE_DECL_RE.search(content):
+        return {
+            "present": True,
+            "valid": False,
+            "error": "DOCTYPE and ENTITY declarations are not allowed in sitemap XML.",
+            "url_count": 0,
+            "lastmod_count": 0,
+        }
     try:
         root = ET.fromstring(content)
-    except ET.ParseError as exc:
+    except (ET.ParseError, ValueError, RecursionError, MemoryError) as exc:
         return {
             "present": True,
             "valid": False,

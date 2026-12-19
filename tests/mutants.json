@@ -123,6 +123,149 @@
       "tests": [
         "tests.test_audit_site.TestScoring.test_not_observed_excluded_from_denominator"
       ]
+    },
+    {
+      "id": "windows_o_nonblock_fallback",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "    open_flags = os.O_RDONLY | getattr(os, \"O_NONBLOCK\", 0)",
+          "after": "    open_flags = os.O_RDONLY | os.O_NONBLOCK"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_read_bounded_text_without_o_nonblock"
+      ]
+    },
+    {
+      "id": "number_token_re_bounded",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "    r\"(?:\\$\\s?\\d[\\d,]{0,18}(?:\\.\\d{1,12})?|\\b\\d[\\d,]{0,18}(?:\\.\\d{1,12})?\\s*(?:%|(?:percent|x|bps|basis points|million|billion|clients|years|days|hours)\\b))\",",
+          "after": "    r\"(?:\\$\\s?\\d[\\d,]*(?:\\.\\d+)?|\\b\\d[\\d,]*(?:\\.\\d+)?\\s*(?:%|(?:percent|x|bps|basis points|million|billion|clients|years|days|hours)\\b))\","
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_number_token_re_bounded_and_preserves_commas"
+      ]
+    },
+    {
+      "id": "svg_title_ignored",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "        if tag == \"title\":\n            if (\n                not self._in_body\n                and not self._head_closed\n                and self._svg_depth == 0\n                and not self._title_done\n            ):\n                self._in_title = True",
+          "after": "        if tag == \"title\":\n            self._in_title = True"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_svg_title_not_collected_into_page_title"
+      ]
+    },
+    {
+      "id": "sitemap_doctype_rejection",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "    if XML_UNSAFE_DECL_RE.search(content):",
+          "after": "    if False and XML_UNSAFE_DECL_RE.search(content):"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_sitemap_rejects_doctype_and_entity"
+      ]
+    },
+    {
+      "id": "iso_8601_trailing_z_normalization",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "    if value.endswith((\"Z\", \"z\")):\n        return value[:-1] + \"+00:00\"",
+          "after": "    if False and value.endswith((\"Z\", \"z\")):\n        return value[:-1] + \"+00:00\""
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_iso_8601_trailing_z_normalized"
+      ]
+    },
+    {
+      "id": "response_read_deadline",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/site_fetch.py",
+          "before": "        if remaining <= 0:\n            raise FetchRefusal(",
+          "after": "        if False and remaining <= 0:\n            raise FetchRefusal("
+        }
+      ],
+      "tests": [
+        "tests.test_site_fetch.TestSiteFetch.test_read_body_and_snapshot_deadlines"
+      ]
+    },
+    {
+      "id": "cited_url_get_no_body",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/site_fetch.py",
+          "before": "                method=\"GET\",\n                max_bytes=MAX_CITED_HEAD_BYTES,\n                timeout=timeout,\n                read_body=False,",
+          "after": "                method=\"GET\",\n                max_bytes=MAX_CITED_HEAD_BYTES,\n                timeout=timeout,\n                read_body=True,"
+        }
+      ],
+      "tests": [
+        "tests.test_site_fetch.TestSiteFetch.test_cited_url_get_fallback_skips_body_for_large_pages"
+      ]
+    },
+    {
+      "id": "malformed_src_url_handled",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "    except ValueError:\n        return \"\"",
+          "after": "    except KeyError:\n        return \"\""
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_malformed_resource_url_does_not_abort_audit"
+      ]
+    },
+    {
+      "id": "script_style_stripper_active",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "    stripped_markup = SCRIPT_STYLE_BLOCK_RE.sub(\" \", html_text)",
+          "after": "    stripped_markup = html_text"
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_script_style_stripper_handles_unclosed_and_closed_blocks"
+      ]
+    },
+    {
+      "id": "disclosure_word_boundary",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "        if re.search(\n            rf\"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])\",\n            text,\n            re.IGNORECASE,\n        ):",
+          "after": "        if cleaned.lower() in text.lower():"
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_disclosure_terms_require_word_boundaries"
+      ]
+    },
+    {
+      "id": "privacy_vendor_shared_parent_filter",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "        if alias.lower() not in shared_aliases and len(alias) >= 2",
+          "after": "        if True"
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_g4_privacy_vendor_coverage_rejects_substrings_and_shared_parents"
+      ]
     }
   ]
 }

@@ -28,9 +28,43 @@ EM_DASH_ENTITY_RE = re.compile(
     re.IGNORECASE,
 )
 
-SCRIPT_STYLE_BLOCK_RE = re.compile(
-    r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL
-)
+class _ScriptStyleStripper:
+    """Linear-time stripper for `<script>...</script>` and `<style>...</style>` blocks.
+
+    Once an opener has no closing tag anywhere in the remaining document, no
+    subsequent opener of the same tag can have one either, preventing O(n^2)
+    rescanning on malformed HTML with many unclosed openers.
+    """
+
+    _OPEN = re.compile(r"<(script|style)\b[^>]{0,4096}>", re.IGNORECASE)
+    _CLOSE = {
+        "script": re.compile(r"</script\s*>", re.IGNORECASE),
+        "style": re.compile(r"</style\s*>", re.IGNORECASE),
+    }
+
+    def sub(self, repl: str, text: str) -> str:
+        out: list[str] = []
+        last = 0
+        pos = 0
+        unclosed: set[str] = set()
+        while (opener := self._OPEN.search(text, pos)) is not None:
+            tag = opener.group(1).lower()
+            if tag in unclosed:
+                pos = opener.end()
+                continue
+            closer = self._CLOSE[tag].search(text, opener.end())
+            if closer is None:
+                unclosed.add(tag)
+                pos = opener.end()
+                continue
+            out.append(text[last : opener.start()])
+            out.append(repl)
+            last = pos = closer.end()
+        out.append(text[last:])
+        return "".join(out)
+
+
+SCRIPT_STYLE_BLOCK_RE = _ScriptStyleStripper()
 
 NEGATION_CUE_RE = re.compile(
     r"\b(?:no|not|never|cannot|can't|can\s+not|won't|don't|without|avoid|"
@@ -116,6 +150,52 @@ def _normalize_space(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _has_any_term_boundary(text: str, terms: list[str]) -> bool:
+    """Return True when any term appears in text at alphanumeric boundaries."""
+    for term in terms:
+        cleaned = str(term).strip()
+        if not cleaned:
+            continue
+        if re.search(
+            rf"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])",
+            text,
+            re.IGNORECASE,
+        ):
+            return True
+    return False
+
+
+def _shared_vendor_aliases(static_tags_pack: dict[str, Any]) -> set[str]:
+    """Return lowercased vendor aliases shared across multiple pack entries."""
+    counts: dict[str, int] = {}
+    for vendor in static_tags_pack.get("vendors", []):
+        seen_for_vendor: set[str] = set()
+        for raw_name in vendor.get("names", []):
+            key = str(raw_name).strip().lower()
+            if key and key not in seen_for_vendor:
+                seen_for_vendor.add(key)
+                counts[key] = counts.get(key, 0) + 1
+    return {alias for alias, count in counts.items() if count > 1}
+
+
+def _vendor_disclosed_in_privacy(
+    vendor: dict[str, Any],
+    privacy_text: str,
+    shared_aliases: set[str],
+) -> bool:
+    """Check whether privacy_text discloses vendor using whole-word specific aliases."""
+    names = [str(n).strip() for n in vendor.get("names", []) if str(n).strip()]
+    if not names:
+        return False
+    primary = names[0]
+    specific_aliases = [primary] + [
+        alias
+        for alias in names[1:]
+        if alias.lower() not in shared_aliases and len(alias) >= 2
+    ]
+    return _has_any_term_boundary(privacy_text, specific_aliases)
+
+
 def has_negation_before(text: str, match_start: int, window_chars: int = 120) -> bool:
     """Return True when a negation cue directly governs the claim at match_start."""
     window = text[max(0, match_start - window_chars) : match_start].replace("\u2019", "'")
@@ -167,8 +247,11 @@ def _normalize_resource_url(raw_url: str) -> str:
     cleaned = raw_url.strip()
     if cleaned.startswith("//"):
         cleaned = "https:" + cleaned
-    parsed = urlparse(cleaned)
-    host = (parsed.hostname or "").lower().rstrip(".")
+    try:
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
     if not host:
         return ""
     path = parsed.path or "/"
@@ -455,8 +538,8 @@ def _scan_general_marketing_claims(
                     len(body_text), match.end() + src_window
                 )
             ].lower()
-            has_source = bool(src_marker_re.search(after)) or any(
-                term in around for term in src_terms
+            has_source = bool(src_marker_re.search(after)) or _has_any_term_boundary(
+                around, src_terms
             )
             if has_source:
                 continue
@@ -476,11 +559,10 @@ def _scan_general_marketing_claims(
     # 3. Undisclosed testimonials
     ts_cfg = general_pack.get("testimonial_signal", {})
     td_terms = general_pack.get("testimonial_disclosure", {}).get("terms", [])
-    body_lower = body_text.lower()
-    has_testimonial = any(t.lower() in body_lower for t in ts_cfg.get("terms", [])) or any(
-        re.search(p, body_text) for p in ts_cfg.get("patterns", [])
-    )
-    has_testimonial_disclosure = any(t.lower() in body_lower for t in td_terms)
+    has_testimonial = _has_any_term_boundary(
+        body_text, list(ts_cfg.get("terms", []))
+    ) or any(re.search(p, body_text) for p in ts_cfg.get("patterns", []))
+    has_testimonial_disclosure = _has_any_term_boundary(body_text, list(td_terms))
     undisclosed_testimonial = has_testimonial and not has_testimonial_disclosure
 
     return {
@@ -505,15 +587,14 @@ def _scan_adviser_preview(
     ]
     return_hits = scan_negation_aware_patterns(body_text, return_patterns)
 
-    body_lower = body_text.lower()
-    link_haystack = " ".join(f"{href} {text}" for href, text in links).lower()
-    combined_lower = f"{body_lower} {link_haystack}"
+    link_haystack = " ".join(f"{href} {text}" for href, text in links)
+    combined_text = f"{body_text} {link_haystack}"
 
-    has_disclosure = any(
-        term.lower() in combined_lower for term in adviser_pack.get("disclosure_terms", [])
+    has_disclosure = _has_any_term_boundary(
+        combined_text, list(adviser_pack.get("disclosure_terms", []))
     )
-    has_form_crs = any(
-        term.lower() in combined_lower for term in adviser_pack.get("form_crs_terms", [])
+    has_form_crs = _has_any_term_boundary(
+        combined_text, list(adviser_pack.get("form_crs_terms", []))
     )
 
     perf_patterns = [
@@ -521,9 +602,8 @@ def _scan_adviser_preview(
         for pat in adviser_pack.get("performance_claim_patterns", [])
     ]
     perf_hits = scan_negation_aware_patterns(body_text, perf_patterns)
-    has_perf_disclosure = any(
-        term.lower() in body_lower
-        for term in adviser_pack.get("performance_disclosure_terms", [])
+    has_perf_disclosure = _has_any_term_boundary(
+        body_text, list(adviser_pack.get("performance_disclosure_terms", []))
     )
     perf_gap = bool(perf_hits) and not has_perf_disclosure
 
@@ -532,9 +612,8 @@ def _scan_adviser_preview(
         for pat in adviser_pack.get("rating_patterns", [])
     ]
     rating_hits = scan_negation_aware_patterns(body_text, rating_patterns)
-    has_rating_disclosure = any(
-        term.lower() in body_lower
-        for term in adviser_pack.get("rating_disclosure_terms", [])
+    has_rating_disclosure = _has_any_term_boundary(
+        body_text, list(adviser_pack.get("rating_disclosure_terms", []))
     )
     rating_gap = bool(rating_hits) and not has_rating_disclosure
 
@@ -580,9 +659,8 @@ def _scan_healthcare_preview(
     ]
     cure_hits = scan_negation_aware_patterns(body_text, cure_patterns)
 
-    has_privacy_notice = any(
-        term.lower() in combined_lower
-        for term in healthcare_pack.get("privacy_notice_terms", [])
+    has_privacy_notice = _has_any_term_boundary(
+        combined_lower, list(healthcare_pack.get("privacy_notice_terms", []))
     )
 
     return {
@@ -757,7 +835,7 @@ def run_static_compliance_suite(
                 form["text"] + " " + " ".join(form["links"])
             ).lower()
             has_privacy_in_form = bool(PRIVACY_LINK_RE.search(form_haystack))
-            has_consent_term = any(term in form_haystack for term in form_consent_terms)
+            has_consent_term = _has_any_term_boundary(form_haystack, form_consent_terms)
             if not (has_privacy_in_form or has_consent_term):
                 forms_missing_consent += 1
                 page_forms_missing += 1
@@ -1146,8 +1224,9 @@ def run_static_compliance_suite(
     unmentioned_vendors: list[str] = []
     if high_risk_vendors and privacy_page_texts:
         combined_privacy = "\n".join(privacy_page_texts)
+        shared_aliases = _shared_vendor_aliases(static_tags_pack)
         for v in high_risk_vendors:
-            if not any(name.lower() in combined_privacy for name in v["names"]):
+            if not _vendor_disclosed_in_privacy(v, combined_privacy, shared_aliases):
                 unmentioned_vendors.append(v["names"][0])
         if unmentioned_vendors:
             findings.append(

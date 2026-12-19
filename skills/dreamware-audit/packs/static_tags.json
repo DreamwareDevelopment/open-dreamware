@@ -15,7 +15,7 @@
     },
     {
       "key": "google_ads",
-      "names": ["Google Ads", "Google"],
+      "names": ["Google Ads", "Google AdWords"],
       "kind": "advertising",
       "static_risk": "high",
       "urls": [
@@ -28,7 +28,7 @@
     },
     {
       "key": "doubleclick",
-      "names": ["DoubleClick", "Google"],
+      "names": ["DoubleClick"],
       "kind": "advertising",
       "static_risk": "high",
       "urls": [
@@ -38,7 +38,7 @@
     },
     {
       "key": "google_analytics",
-      "names": ["Google Analytics", "Google"],
+      "names": ["Google Analytics"],
       "kind": "analytics",
       "static_risk": "high",
       "urls": [
@@ -52,7 +52,7 @@
     },
     {
       "key": "google_tag_manager",
-      "names": ["Google Tag Manager", "Google"],
+      "names": ["Google Tag Manager"],
       "kind": "tag_manager",
       "static_risk": "medium",
       "urls": [
@@ -85,7 +85,7 @@
     },
     {
       "key": "microsoft_ads",
-      "names": ["Microsoft Advertising", "Bing", "Microsoft"],
+      "names": ["Microsoft Advertising", "Bing Ads", "Bing"],
       "kind": "advertising",
       "static_risk": "high",
       "urls": [
@@ -106,7 +106,7 @@
     },
     {
       "key": "x_ads",
-      "names": ["X", "Twitter"],
+      "names": ["X Corp", "X Ads", "Twitter"],
       "kind": "advertising",
       "static_risk": "high",
       "urls": [
@@ -129,7 +129,7 @@
     },
     {
       "key": "snap",
-      "names": ["Snap", "Snapchat"],
+      "names": ["Snapchat", "Snap Inc"],
       "kind": "advertising",
       "static_risk": "high",
       "urls": [
@@ -162,7 +162,7 @@
     },
     {
       "key": "microsoft_clarity",
-      "names": ["Microsoft Clarity", "Clarity", "Microsoft"],
+      "names": ["Microsoft Clarity"],
       "kind": "analytics",
       "static_risk": "high",
       "urls": [

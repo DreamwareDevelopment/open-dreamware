@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -269,6 +272,69 @@ class TestAuditSite(unittest.TestCase):
     def test_self_test_passes(self) -> None:
         res = audit_site.run_self_test()
         self.assertTrue(res["all_passed"], res)
+
+    def test_read_bounded_text_without_o_nonblock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "sample.txt"
+            sample.write_text("hello windows", encoding="utf-8")
+            fake_os = types.SimpleNamespace(
+                O_RDONLY=os.O_RDONLY,
+                open=os.open,
+                fstat=os.fstat,
+                fdopen=os.fdopen,
+                close=os.close,
+            )
+            with mock.patch.object(audit_site, "os", fake_os):
+                try:
+                    content = audit_site._read_bounded_text(sample, 1024)
+                except AttributeError as exc:
+                    self.fail(f"_read_bounded_text requires O_NONBLOCK fallback: {exc}")
+            self.assertEqual(content, "hello windows")
+
+    def test_number_token_re_bounded_and_preserves_commas(self) -> None:
+        self.assertIsNotNone(audit_site.NUMBER_TOKEN_RE.search("Saved $1,250.50 in 2026"))
+        self.assertIsNotNone(audit_site.NUMBER_TOKEN_RE.search("Serving 1,500 clients"))
+        # Digit/comma runs must be length-bounded rather than greedy-unbounded.
+        long_match = audit_site.NUMBER_TOKEN_RE.search("1," * 20 + "5 clients")
+        self.assertIsNotNone(long_match)
+        assert long_match is not None
+        self.assertLessEqual(len(long_match.group(0)), 32)
+        # Long unitless digit/comma runs must not backtrack quadratically.
+        self.assertIsNone(audit_site.NUMBER_TOKEN_RE.search("1," * 2500))
+
+    def test_svg_title_not_collected_into_page_title(self) -> None:
+        html = (
+            "<!doctype html><html><head>"
+            "<title>Pricing Overview</title><title>Secondary Title</title>"
+            "</head><body>"
+            "<svg><title>Chart Accessibility Label</title></svg>"
+            "<h1>Pricing Overview</h1>"
+            "<p>Plain HTML pricing details for 2026.</p>"
+            "</body></html>"
+        )
+        parsed = audit_site.audit_html_page(html, "pricing.html")
+        self.assertEqual(parsed["title"], "Pricing Overview")
+
+    def test_sitemap_rejects_doctype_and_entity(self) -> None:
+        hostile_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<!DOCTYPE lolz [<!ENTITY lol "lol">]>'
+            "<urlset><url><loc>https://example.com/</loc></url></urlset>"
+        )
+        res = audit_site.parse_sitemap_xml(hostile_xml)
+        self.assertFalse(res["valid"])
+        self.assertIn("DOCTYPE", res["error"] or "")
+
+    def test_iso_8601_trailing_z_normalized(self) -> None:
+        self.assertEqual(
+            audit_site._normalize_iso_8601("2026-12-18T10:00:00Z"),
+            "2026-12-18T10:00:00+00:00",
+        )
+        self.assertEqual(
+            audit_site._normalize_iso_8601("2026-12-18T10:00:00z"),
+            "2026-12-18T10:00:00+00:00",
+        )
+        self.assertTrue(audit_site._is_iso_8601("2026-12-18T10:00:00Z"))
 
 
 if __name__ == "__main__":
