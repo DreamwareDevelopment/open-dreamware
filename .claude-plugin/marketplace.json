@@ -1,0 +1,27 @@
+{
+  "name": "open-dreamware",
+  "owner": {
+    "name": "Dreamware Development"
+  },
+  "metadata": {
+    "description": "Standalone MIT SEO, GEO, and regulated compliance audit skill for coding agents."
+  },
+  "plugins": [
+    {
+      "name": "dreamware-audit",
+      "source": "./",
+      "description": "Zero-dependency Python 3.10+ stdlib SEO, GEO, and regulated compliance site audit skill.",
+      "version": "1.0.0",
+      "license": "MIT",
+      "keywords": [
+        "seo",
+        "geo",
+        "aeo",
+        "compliance",
+        "audit",
+        "privacy",
+        "structured-data"
+      ]
+    }
+  ]
+}

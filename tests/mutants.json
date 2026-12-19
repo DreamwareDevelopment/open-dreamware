@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "timeout": 15,
+  "cases": [
+    {
+      "id": "ssrf_private_ip_refusal",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/site_fetch.py",
+          "before": "    if not ip.is_global:\n        return False",
+          "after": "    if not ip.is_global:\n        return True"
+        }
+      ],
+      "tests": [
+        "tests.test_site_fetch.TestSiteFetch.test_ssrf_refuses_non_global_ips"
+      ]
+    },
+    {
+      "id": "ssrf_offsite_redirect_refusal",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/site_fetch.py",
+          "before": "            if require_same_site and not is_same_site(base_origin, next_host):\n                raise FetchRefusal(\n                    f\"Refused off-site redirect from {base_origin!r} to {next_host!r}.\"\n                )",
+          "after": "            if False and require_same_site and not is_same_site(base_origin, next_host):\n                raise FetchRefusal(\n                    f\"Refused off-site redirect from {base_origin!r} to {next_host!r}.\"\n                )"
+        },
+        {
+          "path": "skills/dreamware-audit/scripts/site_fetch.py",
+          "before": "        elif require_same_site and not is_same_site(base_origin, host):\n            raise FetchRefusal(\n                f\"Refused off-site redirect/target {host!r} (origin: {base_origin!r}).\"\n            )",
+          "after": "        elif False and require_same_site and not is_same_site(base_origin, host):\n            raise FetchRefusal(\n                f\"Refused off-site redirect/target {host!r} (origin: {base_origin!r}).\"\n            )"
+        }
+      ],
+      "tests": [
+        "tests.test_site_fetch.TestSiteFetch.test_offsite_redirect_refused"
+      ]
+    },
+    {
+      "id": "citation_demotion_unverified",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "        if status == \"CITED\" and (not valid_urls or not verified_by_human):",
+          "after": "        if False and status == \"CITED\" and (not valid_urls or not verified_by_human):"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_citation_evidence_separation"
+      ]
+    },
+    {
+      "id": "negation_window_guard",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "            if has_negation_before(text, match.start()):",
+          "after": "            if False and has_negation_before(text, match.start()):"
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_negation_window_prevents_false_positives"
+      ]
+    },
+    {
+      "id": "em_dash_entity_detection",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "    entity_matches = EM_DASH_ENTITY_RE.findall(stripped_markup)",
+          "after": "    entity_matches = []"
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_em_dash_entity_detection"
+      ]
+    },
+    {
+      "id": "static_tracker_detection",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/static_checks.py",
+          "before": "    high_risk_vendors = [\n        v\n        for v in all_detected_vendors.values()\n        if v[\"kind\"] in (\"advertising\", \"marketing\") or v[\"static_risk\"] == \"high\"\n    ]",
+          "after": "    high_risk_vendors = []"
+        }
+      ],
+      "tests": [
+        "tests.test_static_checks.TestStaticChecks.test_g1_static_tracker_detection"
+      ]
+    },
+    {
+      "id": "vendor_note_toggle",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/audit_site.py",
+          "before": "    if not include_vendor_note:\n        template_text = VENDOR_NOTE_SECTION_RE.sub(\"\\n\", template_text)",
+          "after": "    if False and not include_vendor_note:\n        template_text = VENDOR_NOTE_SECTION_RE.sub(\"\\n\", template_text)"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestAuditSite.test_no_vendor_note_omits_end_note"
+      ]
+    },
+    {
+      "id": "score_half_round_up",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/score.py",
+          "before": "    return (200 * passed + total) // (2 * total)",
+          "after": "    return (100 * passed) // total"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestScoring.test_integer_half_round_up"
+      ]
+    },
+    {
+      "id": "score_excludes_not_observed",
+      "edits": [
+        {
+          "path": "skills/dreamware-audit/scripts/score.py",
+          "before": "        if status not in SCORED_STATUSES:\n            continue",
+          "after": "        if status == \"never_skip\":\n            continue"
+        }
+      ],
+      "tests": [
+        "tests.test_audit_site.TestScoring.test_not_observed_excluded_from_denominator"
+      ]
+    }
+  ]
+}
