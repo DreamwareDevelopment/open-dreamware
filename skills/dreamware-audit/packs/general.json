@@ -1,0 +1,122 @@
+{
+  "pack_version": 1,
+  "profile": "general",
+  "about": "Public static marketing-hygiene preview rules (guarantees, negation window, unsourced superlatives, testimonial disclosure cues, form consent terms, and template placeholder checks). Not legal advice.",
+  "guarantee": {
+    "terms": [
+      "guarantee",
+      "guaranteed",
+      "guarantees",
+      "risk-free",
+      "risk free",
+      "no risk",
+      "zero risk"
+    ]
+  },
+  "negation": {
+    "window": 36,
+    "terms": [
+      "no",
+      "not",
+      "never",
+      "cannot",
+      "can't",
+      "can not",
+      "don't",
+      "do not",
+      "does not",
+      "doesn't",
+      "isn't",
+      "is not",
+      "won't",
+      "without",
+      "avoid",
+      "prohibit",
+      "prohibited",
+      "forbid",
+      "forbidden",
+      "zero"
+    ]
+  },
+  "superlative": {
+    "patterns": [
+      "(?<![\\w#])#\\s?1\\b",
+      "\\bno\\.\\s?1\\b",
+      "\\bnumber one\\b",
+      "\\b(?:top|highest|best)[- ](?:rated|reviewed|ranked)\\b",
+      "\\bindustry[- ]leading\\b",
+      "\\b(?:we are|we're|is|are) (?:the )?best\\b",
+      "\\bthe best (?:in|financial|advis[eo]rs?|firm|company|doctors?|dentists?|lawyers?|attorneys?|care|service|team|choice|rates?|planners?|clinic|practice)\\b",
+      "\\b(?:america|the nation|the country|the world|the city|the state)'?s (?:best|leading|top)\\b"
+    ]
+  },
+  "source": {
+    "window": 160,
+    "terms": [
+      "source",
+      "sources",
+      "according to",
+      "as ranked by",
+      "as rated by",
+      "awarded by",
+      "based on",
+      "survey",
+      "study"
+    ],
+    "marker": "^\\s?(?:[*\\u2020\\u2021\\u00b9\\u00b2\\u00b3]|\\[\\d{1,2}\\])"
+  },
+  "testimonial_signal": {
+    "terms": [
+      "testimonial",
+      "testimonials",
+      "what our clients say",
+      "what clients say",
+      "client reviews",
+      "customer reviews",
+      "patient reviews",
+      "what our patients say"
+    ],
+    "patterns": [
+      "\\u2605{3,}"
+    ]
+  },
+  "testimonial_disclosure": {
+    "terms": [
+      "paid",
+      "compensated",
+      "compensation",
+      "unpaid",
+      "were selected",
+      "may not be representative",
+      "not representative",
+      "results may vary",
+      "individual results",
+      "current client",
+      "former client",
+      "not a client",
+      "conflict of interest"
+    ]
+  },
+  "form_consent": {
+    "terms": [
+      "privacy",
+      "consent",
+      "agree",
+      "terms",
+      "unsubscribe",
+      "by submitting",
+      "never share",
+      "opt out",
+      "opt-out"
+    ]
+  },
+  "placeholder_patterns": [
+    "\\[Your\\s+[^\\]]{1,40}\\]",
+    "\\{first_name\\}",
+    "\\{last_name\\}",
+    "\\blorem\\s+ipsum\\b",
+    "\\bTBD\\b"
+  ],
+  "excerpt_chars": 40,
+  "max_findings": 20
+}

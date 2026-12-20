@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run pure-stdlib unittest suite
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run public hygiene and Copy Standard v3 gate
+        run: python3 scripts/check_public_hygiene.py
+
+      - name: Run audit engine self-test
+        run: python3 skills/dreamware-audit/scripts/audit_site.py --self-test --format count

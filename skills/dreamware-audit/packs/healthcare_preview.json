@@ -1,0 +1,53 @@
+{
+  "pack_version": 1,
+  "profile": "healthcare",
+  "label": "Healthcare Static Preview (Public Sources)",
+  "about": "Static HTML preview heuristics for healthcare pages based on public HHS OCR and FTC guidance. Static inspection only; live browser tracking requires runtime capture. Not legal advice.",
+  "references": [
+    {
+      "title": "HHS OCR Guidance on Online Tracking Technologies",
+      "url": "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/hipaa-online-tracking/index.html"
+    },
+    {
+      "title": "FTC Health Products Compliance Guidance",
+      "url": "https://www.ftc.gov/business-guidance/resources/health-products-compliance-guidance"
+    }
+  ],
+  "health_page_keywords": [
+    "patient",
+    "appointment",
+    "symptom",
+    "symptoms",
+    "diagnosis",
+    "treatment",
+    "therapy",
+    "clinic",
+    "telehealth",
+    "patient portal",
+    "prescription",
+    "medical",
+    "dental",
+    "orthopedic",
+    "cardiology",
+    "oncology",
+    "mental health",
+    "behavioral health",
+    "counseling",
+    "hipaa",
+    "insurance accepted",
+    "book a visit",
+    "new patient"
+  ],
+  "unsubstantiated_health_claims": [
+    "\\bcure[ds]?\\s+(?:cancer|diabetes|depression|anxiety|alzheimer'?s?|heart\\s+disease|disease)\\b",
+    "\\b100%\\s+effective\\b",
+    "\\bmiracle\\s+(?:cure|treatment|therapy|remedy)\\b",
+    "\\bguaranteed\\s+(?:cure|recovery|weight\\s+loss|pain\\s+relief|healing)\\b"
+  ],
+  "privacy_notice_terms": [
+    "notice of privacy practices",
+    "hipaa",
+    "patient privacy",
+    "protected health information"
+  ]
+}

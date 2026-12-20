@@ -1,0 +1,22 @@
+{
+  "name": "dreamware-audit",
+  "description": "Standalone MIT SEO, GEO, and regulated compliance site audit skill using Python 3.10+ standard library only and zero API keys.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Dreamware Development",
+    "url": "https://dreamware.agency"
+  },
+  "homepage": "https://github.com/DreamwareDevelopment/open-dreamware",
+  "repository": "https://github.com/DreamwareDevelopment/open-dreamware",
+  "license": "MIT",
+  "skills": "./skills/",
+  "keywords": [
+    "seo",
+    "geo",
+    "aeo",
+    "compliance",
+    "audit",
+    "privacy",
+    "structured-data"
+  ]
+}

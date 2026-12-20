@@ -1,0 +1,76 @@
+{
+  "pack_version": 1,
+  "profile": "adviser",
+  "label": "Investment Adviser Static Preview (Public Sources)",
+  "about": "Static HTML preview heuristics for investment adviser marketing pages based on public federal rules. Not legal advice.",
+  "references": [
+    {
+      "title": "17 CFR 275.206(4)-1 (Investment Adviser Marketing)",
+      "url": "https://www.ecfr.gov/current/title-17/chapter-II/part-275/section-275.206(4)-1"
+    },
+    {
+      "title": "17 CFR 275.204-5 (Form CRS Relationship Summary)",
+      "url": "https://www.ecfr.gov/current/title-17/chapter-II/part-275/section-275.204-5"
+    }
+  ],
+  "prohibited_return_patterns": [
+    "\\bguarantee[ds]?\\s+(?:investment\\s+)?returns?\\b",
+    "\\brisk[- ]free\\s+(?:returns?|investing|investment|growth|income)\\b",
+    "\\bzero[- ]risk\\s+(?:investing|investment|portfolio|returns?)\\b",
+    "\\bassured\\s+profits?\\b",
+    "\\bguaranteed\\s+(?:annual\\s+)?(?:yield|profit|gains?)\\b"
+  ],
+  "disclosure_terms": [
+    "form adv",
+    "form crs",
+    "relationship summary",
+    "sec-registered",
+    "registered investment adviser",
+    "registered investment advisor",
+    "finra",
+    "sipc",
+    "past performance",
+    "fiduciary",
+    "adviserinfo.sec.gov",
+    "brokercheck.finra.org"
+  ],
+  "form_crs_terms": [
+    "form crs",
+    "customer relationship summary",
+    "client relationship summary",
+    "relationship summary"
+  ],
+  "performance_claim_patterns": [
+    "\\b\\d+(?:\\.\\d+)?%\\s+(?:annual(?:ized)?|ytd|cagr|average\\s+annual)\\s+(?:return|returns|yield|gain|gains)\\b",
+    "\\bannualized\\s+returns?\\s+of\\s+\\d+(?:\\.\\d+)?%",
+    "\\boutperform(?:ed|s|ing)?\\s+the\\s+(?:market|s&p\\s*500|benchmark)\\b",
+    "\\bbeat\\s+the\\s+(?:market|s&p\\s*500|benchmark)\\b"
+  ],
+  "performance_disclosure_terms": [
+    "net of fees",
+    "gross of fees",
+    "past performance",
+    "not indicative of future",
+    "not a guarantee of future",
+    "hypothetical",
+    "backtested",
+    "benchmark"
+  ],
+  "rating_patterns": [
+    "\\bbarron'?s\\s+(?:top|best)\\b",
+    "\\bforbes\\s+(?:best|top)\\b",
+    "\\b(?:five|5)[- ]star\\s+(?:rating|advis[eo]r|wealth)\\b",
+    "\\btop\\s+\\d+\\s+(?:financial\\s+)?(?:advis[eo]rs?|wealth\\s+managers?|firms?)\\b"
+  ],
+  "rating_disclosure_terms": [
+    "criteria",
+    "methodology",
+    "compensation",
+    "paid",
+    "unpaid",
+    "time period",
+    "date",
+    "survey",
+    "third-party rating"
+  ]
+}

@@ -1,0 +1,230 @@
+{
+  "pack_version": 1,
+  "about": "Public static-HTML preview signatures for widely documented advertising, marketing, analytics, and tag-manager scripts plus common consent-management platform markers. Static inspection only; live pre-consent network behavior requires a browser.",
+  "vendors": [
+    {
+      "key": "meta",
+      "names": ["Meta", "Facebook"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^connect\\.facebook\\.net/",
+        "^(www\\.)?facebook\\.com/tr"
+      ],
+      "inline_markers": ["fbq\\s*\\("]
+    },
+    {
+      "key": "google_ads",
+      "names": ["Google Ads", "Google AdWords"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^(www\\.)?googletagmanager\\.com/gtag/js\\?(.*&)?id=aw-",
+        "^(www\\.)?googleadservices\\.com/",
+        "^googleads\\.g\\.doubleclick\\.net/",
+        "^(www\\.)?google\\.com/(pagead|ads)/"
+      ],
+      "inline_markers": ["gtag\\s*\\(\\s*['\"]config['\"]\\s*,\\s*['\"]AW-"]
+    },
+    {
+      "key": "doubleclick",
+      "names": ["DoubleClick"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^([a-z0-9-]+\\.)*doubleclick\\.net/"
+      ],
+      "inline_markers": []
+    },
+    {
+      "key": "google_analytics",
+      "names": ["Google Analytics"],
+      "kind": "analytics",
+      "static_risk": "high",
+      "urls": [
+        "^(www\\.)?googletagmanager\\.com/gtag/js\\?(.*&)?id=(g|ua)-",
+        "^([a-z0-9-]+\\.)*google-analytics\\.com/"
+      ],
+      "inline_markers": [
+        "gtag\\s*\\(\\s*['\"]config['\"]\\s*,\\s*['\"](?:G|UA)-",
+        "ga\\s*\\(\\s*['\"]create['\"]"
+      ]
+    },
+    {
+      "key": "google_tag_manager",
+      "names": ["Google Tag Manager"],
+      "kind": "tag_manager",
+      "static_risk": "medium",
+      "urls": [
+        "^(www\\.)?googletagmanager\\.com/gtm\\.js",
+        "^(www\\.)?googletagmanager\\.com/ns\\.html"
+      ],
+      "inline_markers": ["GTM-[A-Z0-9]{4,}"]
+    },
+    {
+      "key": "tiktok",
+      "names": ["TikTok"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^analytics\\.tiktok\\.com/"
+      ],
+      "inline_markers": ["ttq\\.load\\s*\\("]
+    },
+    {
+      "key": "linkedin",
+      "names": ["LinkedIn"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^snap\\.licdn\\.com/",
+        "^px\\.ads\\.linkedin\\.com/",
+        "^([a-z0-9-]+\\.)*linkedin\\.com/(px|collect)"
+      ],
+      "inline_markers": ["_linkedin_partner_id"]
+    },
+    {
+      "key": "microsoft_ads",
+      "names": ["Microsoft Advertising", "Bing Ads", "Bing"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^bat\\.bing\\.com/"
+      ],
+      "inline_markers": ["window\\.uetq"]
+    },
+    {
+      "key": "pinterest",
+      "names": ["Pinterest"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^s\\.pinimg\\.com/ct/",
+        "^ct\\.pinterest\\.com/"
+      ],
+      "inline_markers": ["pintrk\\s*\\("]
+    },
+    {
+      "key": "x_ads",
+      "names": ["X Corp", "X Ads", "Twitter"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^static\\.ads-twitter\\.com/",
+        "^analytics\\.twitter\\.com/",
+        "^t\\.co/i/adsct"
+      ],
+      "inline_markers": ["twq\\s*\\("]
+    },
+    {
+      "key": "reddit",
+      "names": ["Reddit"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^(www\\.)?redditstatic\\.com/ads/",
+        "^alb\\.reddit\\.com/"
+      ],
+      "inline_markers": ["rdt\\s*\\("]
+    },
+    {
+      "key": "snap",
+      "names": ["Snapchat", "Snap Inc"],
+      "kind": "advertising",
+      "static_risk": "high",
+      "urls": [
+        "^sc-static\\.net/",
+        "^tr\\.snapchat\\.com/"
+      ],
+      "inline_markers": ["snaptr\\s*\\("]
+    },
+    {
+      "key": "hubspot",
+      "names": ["HubSpot"],
+      "kind": "marketing",
+      "static_risk": "high",
+      "urls": [
+        "^js\\.hs-scripts\\.com/",
+        "^js\\.hs-analytics\\.net/",
+        "^track\\.hubspot\\.com/"
+      ],
+      "inline_markers": []
+    },
+    {
+      "key": "hotjar",
+      "names": ["Hotjar"],
+      "kind": "analytics",
+      "static_risk": "high",
+      "urls": [
+        "^([a-z0-9-]+\\.)*hotjar\\.(com|io)/"
+      ],
+      "inline_markers": ["static\\.hotjar\\.com"]
+    },
+    {
+      "key": "microsoft_clarity",
+      "names": ["Microsoft Clarity"],
+      "kind": "analytics",
+      "static_risk": "high",
+      "urls": [
+        "^([a-z0-9-]+\\.)*clarity\\.ms/"
+      ],
+      "inline_markers": ["clarity\\.ms/tag/"]
+    },
+    {
+      "key": "segment",
+      "names": ["Segment", "Twilio Segment"],
+      "kind": "analytics",
+      "static_risk": "medium",
+      "urls": [
+        "^cdn\\.segment\\.com/",
+        "^api\\.segment\\.io/"
+      ],
+      "inline_markers": ["analytics\\.load\\s*\\("]
+    },
+    {
+      "key": "posthog",
+      "names": ["PostHog"],
+      "kind": "analytics",
+      "static_risk": "medium",
+      "urls": [
+        "^([a-z0-9-]+\\.)*posthog\\.com/"
+      ],
+      "inline_markers": ["posthog\\.init\\s*\\("]
+    },
+    {
+      "key": "plausible",
+      "names": ["Plausible"],
+      "kind": "analytics",
+      "static_risk": "low",
+      "urls": [
+        "^plausible\\.io/"
+      ],
+      "inline_markers": []
+    },
+    {
+      "key": "fathom",
+      "names": ["Fathom"],
+      "kind": "analytics",
+      "static_risk": "low",
+      "urls": [
+        "^cdn\\.usefathom\\.com/"
+      ],
+      "inline_markers": []
+    }
+  ],
+  "cmps": [
+    {"key": "onetrust", "name": "OneTrust", "selector": "#onetrust-banner-sdk", "host": "cdn.cookielaw.org"},
+    {"key": "cookiebot", "name": "Cookiebot", "selector": "#CybotCookiebotDialog", "host": "consent.cookiebot.com"},
+    {"key": "osano", "name": "Osano", "selector": ".osano-cm-dialog", "host": "cmp.osano.com"},
+    {"key": "termly", "name": "Termly", "selector": "#termly-code-snippet-support", "host": "app.termly.io"},
+    {"key": "iubenda", "name": "iubenda", "selector": "#iubenda-cs-banner", "host": "cdn.iubenda.com"},
+    {"key": "cookieyes", "name": "CookieYes", "selector": ".cky-consent-container", "host": "cdn-cookieyes.com"},
+    {"key": "usercentrics", "name": "Usercentrics", "selector": "#usercentrics-root", "host": "app.usercentrics.eu"},
+    {"key": "complianz", "name": "Complianz", "selector": "#cmplz-cookiebanner-container", "host": ""},
+    {"key": "trustarc", "name": "TrustArc", "selector": "#truste-consent-track", "host": "consent.trustarc.com"},
+    {"key": "quantcast", "name": "Quantcast Choice", "selector": ".qc-cmp2-container", "host": "quantcast.mgr.consensu.org"},
+    {"key": "didomi", "name": "Didomi", "selector": "#didomi-host", "host": "sdk.privacy-center.org"},
+    {"key": "cookie_notice", "name": "Cookie Notice", "selector": "#cookie-notice", "host": ""},
+    {"key": "hubspot_banner", "name": "HubSpot Banner", "selector": "#hs-eu-cookie-confirmation", "host": ""}
+  ]
+}
